@@ -13,7 +13,8 @@
 #   NIFI_REGISTRY_VERSION, NIFI_REGISTRY_DIGEST       target Apache NiFi Registry version and the digest of its image
 #   REPORT_FILE                     file that the agent writes its report to
 #   GITHUB_ACTOR, GITHUB_TOKEN      credentials for GitHub Packages, read by the Maven settings of setup-java
-#   OPENAI_API_KEY                  OpenAI API key, read by opencode
+#   OPENAI_API_KEY                  OpenAI API key, or the fake credential for an F5 run
+#   F5_SCENARIO                     selects the F5 agent stub when set
 #   AGENT_USER                      user that runs the agent, nifi-registry-agent by default
 #   AGENT_PATH                      PATH of the agent, JAVA_HOME/bin:/usr/local/bin:/usr/bin:/bin by default
 
@@ -47,10 +48,14 @@ stop_agent_processes() {
 
 AGENT_STATUS=0
 sudo -u "$AGENT_USER" -H \
-    --preserve-env=CI,JAVA_HOME,AGENT_PATH,NIFI_REGISTRY_VERSION,NIFI_REGISTRY_DIGEST,REPORT_FILE,GITHUB_ACTOR,GITHUB_TOKEN,OPENAI_API_KEY \
+    --preserve-env=CI,JAVA_HOME,AGENT_PATH,NIFI_REGISTRY_VERSION,NIFI_REGISTRY_DIGEST,REPORT_FILE,GITHUB_ACTOR,GITHUB_TOKEN,OPENAI_API_KEY,F5_SCENARIO \
     bash -c 'export PATH="$AGENT_PATH" XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" \
             XDG_CACHE_HOME="$HOME/.cache" XDG_STATE_HOME="$HOME/.local/state"
-        cd ~/repo && exec bash .github/workflows/sh/nifi-registry-upgrade-agent.sh' || AGENT_STATUS=$?
+        cd ~/repo || exit
+        if [ -n "${F5_SCENARIO:-}" ]; then
+            exec bash .github/workflows/sh/tests/fixtures/nifi-registry-upgrade-f5-agent.sh
+        fi
+        exec bash .github/workflows/sh/nifi-registry-upgrade-agent.sh' || AGENT_STATUS=$?
 stop_agent_processes
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
     echo "processes-stopped=true" >>"$GITHUB_OUTPUT"

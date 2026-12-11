@@ -1,38 +1,24 @@
-# Upgrades Apache NiFi Registry with nifi-registry-upgrade-skill and opens a pull request with the changes.
-#
-# Secrets:
-# - OPENAI_API_KEY, a repository secret: the OpenAI API key that OpenCode uses in the update job.
-#   When the secret is missing or empty, opencode fails.
-# - GITHUB_TOKEN, which GitHub Actions provides: reads GitHub Packages for the Maven build and opens the pull request.
-#   To open the pull request, the repository needs "Allow GitHub Actions to create and approve
-#   pull requests" in Settings > Actions > General.
-#
-# Starting a run:
-# - The schedule starts the workflow every Saturday. It picks the newest version that is old enough: 7 days for a
-#   patch version, 14 days for a minor version.
-# - "Run workflow" on the Actions tab starts it by hand. The nifi-registry-version input names the version, and the minimum
-#   age does not apply to it; when the input is empty, the run picks the version as the schedule does.
-#
-# Repeated runs:
-# - The pull request of a version comes from the branch feat/upgrade-nifi-registry-to-<version>. When that branch exists, a
-#   scheduled run skips the version and a manual run fails. To upgrade to the same version again, close the pull
-#   request, delete the branch, and start the workflow by hand.
-# - A re-run keeps the event of the run, so re-running all jobs of a scheduled run skips a version whose branch
-#   already exists.
-# - "Re-run failed jobs" repeats the failed pull-request job with the artifacts of the update job.
-#   Those artifacts are kept for 1 day; after that, start the workflow again.
-# - Runs never overlap: a new run waits for the running one, and a newer waiting run cancels an older waiting one.
+# F5 publication tests for the fork's test branch.
+# F5_TEST_MARKER must be a fake credential. The agent stub never calls OpenCode.
+# Run the three failure scenarios before clean. The clean run publishes a branch and PR.
 name: Apache NiFi Registry Auto Upgrade
-run-name: "Apache NiFi Registry Auto Upgrade (${{ github.event_name }})"
+run-name: "F5 ${{ inputs.f5-scenario }} (NiFi Registry ${{ inputs.nifi-registry-version }})"
 on:
   workflow_dispatch:
     inputs:
       nifi-registry-version:
         description: "Target Apache NiFi Registry version"
-        required: false
+        required: true
         type: string
-  schedule:
-    - cron: "0 4 * * 6" # every Saturday at 04:00 UTC
+      f5-scenario:
+        description: "F5 publication scenario"
+        required: true
+        type: choice
+        options:
+          - patch-secret
+          - artifact-secret
+          - scanner-error
+          - clean
 
 permissions: {}
 
@@ -42,6 +28,7 @@ concurrency:
 
 jobs:
   check:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/nifi-registry-secret-scan-publication' }}
     name: Check for a new Apache NiFi Registry version
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -133,12 +120,13 @@ jobs:
       - name: Check the isolation of the agent user
         run: bash .github/workflows/sh/nifi-registry-upgrade-check-isolation.sh
 
-      - name: Run nifi-registry-upgrade-skill
+      - name: Run F5 agent stub
         id: run-agent
         env:
+          F5_SCENARIO: ${{ inputs.f5-scenario }}
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ github.token }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.F5_TEST_MARKER }}
         run: bash .github/workflows/sh/nifi-registry-upgrade-run-agent.sh
 
       # The agent changed only its own copy of the repository, because the setup step closed the runner home to other
@@ -146,7 +134,7 @@ jobs:
       - name: Copy the changes of the agent back
         if: ${{ always() && steps.run-agent.outputs.processes-stopped == 'true' }}
         env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.F5_TEST_MARKER }}
           GITHUB_TOKEN: ${{ github.token }}
         run: bash .github/workflows/sh/nifi-registry-upgrade-copy-back.sh
 
@@ -157,12 +145,27 @@ jobs:
         id: secret-check
         if: ${{ always() && steps.run-agent.outputs.processes-stopped == 'true' }}
         env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          F5_SCENARIO: ${{ inputs.f5-scenario }}
+          OPENAI_API_KEY: ${{ secrets.F5_TEST_MARKER }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           SCRIPT="$RUNNER_TEMP/nifi-registry-upgrade-check-secret.sh"
           git show "$GITHUB_SHA:.github/workflows/sh/nifi-registry-upgrade-check-secret.sh" > "$SCRIPT"
+          if [ "$F5_SCENARIO" = scanner-error ]; then
+            F5_REAL_GIT=$(command -v git)
+            export F5_REAL_GIT
+            stub_dir=$(mktemp -d "$RUNNER_TEMP/f5-git.XXXXXX")
+            cat >"$stub_dir/git" <<'EOF'
+          #!/bin/bash
+          if [ "${1:-}" = grep ] && [ "${2:-}" = --cached ]; then
+            exit 128
+          fi
+          exec "$F5_REAL_GIT" "$@"
+          EOF
+            chmod +x "$stub_dir/git"
+            export PATH="$stub_dir:$PATH"
+          fi
           bash "$SCRIPT"
 
       # Runs even when the agent fails, because those are the runs the files help to debug, but not when the files
@@ -236,6 +239,7 @@ jobs:
         uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
           branch: ${{ env.BRANCH }}
+          base: ${{ github.ref_name }}
           commit-message: |
             feat: upgrade nifi registry to ${{ env.NIFI_REGISTRY_VERSION }}
 
