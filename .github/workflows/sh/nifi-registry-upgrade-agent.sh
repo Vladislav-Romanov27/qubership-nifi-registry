@@ -7,6 +7,7 @@ set -euo pipefail
 
 : "${NIFI_REGISTRY_VERSION:?NIFI_REGISTRY_VERSION is not set}"
 : "${NIFI_REGISTRY_DIGEST:?NIFI_REGISTRY_DIGEST is not set}"
+: "${OPENAI_API_KEY:?OPENAI_API_KEY is not set}"
 export OPENCODE_CONFIG="${OPENCODE_CONFIG:-$PWD/.github/opencode/opencode.json}"
 
 report_file="${REPORT_FILE:-upgrade-temp-data/pr-body.md}"
@@ -41,7 +42,7 @@ when the description fits in two paragraphs.
 EOF
 )
 
-timeout -k 5s 30s opencode models --refresh </dev/null >/dev/null \
+timeout -k 5s 30s opencode models openai --refresh </dev/null >/dev/null \
     || printf 'OpenCode model catalog refresh failed with exit status %s.\n' "$?"
 
 run_status=0

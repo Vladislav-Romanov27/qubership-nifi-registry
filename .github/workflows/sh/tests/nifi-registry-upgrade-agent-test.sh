@@ -39,7 +39,7 @@ setup_run() {
 
 run_agent() {
     local version="$1"
-    run env -u OPENCODE_CONFIG -u OPENAI_API_KEY NIFI_REGISTRY_VERSION="$version" \
+    run env -u OPENCODE_CONFIG OPENAI_API_KEY=test-key NIFI_REGISTRY_VERSION="$version" \
         NIFI_REGISTRY_DIGEST=sha256:abc REPORT_FILE=upgrade-temp-data/pr-body.md \
         bash "$SH_DIR/nifi-registry-upgrade-agent.sh"
 }
@@ -136,6 +136,15 @@ test_the_prompt_uses_prepared_reference_files_and_updates_openapi() {
     assert_contains "$(cat prompt)" "-DskipUnitTests=true -Dgpg.skip=true" "prompt"
     assert_contains "$(cat prompt)" "-Dexec.args=--output-dir ./docs/openapi" "prompt"
     assert_eq "$PWD/.github/opencode/opencode.json" "$(cat config-path)" "configuration path"
+}
+
+test_the_agent_requires_an_openai_key() {
+    setup_run
+    run env -u OPENAI_API_KEY NIFI_REGISTRY_VERSION=2.7.3 NIFI_REGISTRY_DIGEST=sha256:abc \
+        bash "$SH_DIR/nifi-registry-upgrade-agent.sh"
+    assert_eq 1 "$STATUS" "exit status"
+    assert_contains "$OUTPUT" "OPENAI_API_KEY is not set" "output"
+    assert_file_missing prompt
 }
 
 run_tests

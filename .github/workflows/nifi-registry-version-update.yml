@@ -1,8 +1,8 @@
 # Upgrades Apache NiFi Registry with nifi-registry-upgrade-skill and opens a pull request with the changes.
 #
 # Secrets:
-# - OPENAI_API_KEY, an optional repository secret for OpenAI models. The configured free DeepSeek model
-#   does not use this key.
+# - OPENAI_API_KEY, a repository secret: the OpenAI API key that OpenCode uses in the update job.
+#   When the secret is missing or empty, opencode fails.
 # - GITHUB_TOKEN, which GitHub Actions provides: reads GitHub Packages for the Maven build and opens the pull request.
 #   To open the pull request, the repository needs "Allow GitHub Actions to create and approve
 #   pull requests" in Settings > Actions > General.
