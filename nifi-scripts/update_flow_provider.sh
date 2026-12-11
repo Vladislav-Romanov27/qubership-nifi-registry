@@ -32,7 +32,11 @@ case ${NIFI_REGISTRY_FLOW_PROVIDER} in
         sed -i -E "s|^(.*)<class>org.apache.nifi.registry.provider.flow.FileSystemFlowPersistenceProvider</class>(.*)|\1<class>org.apache.nifi.registry.provider.flow.git.GitFlowPersistenceProvider</class><property name=\"Remote To Push\">${NIFI_REGISTRY_GIT_REMOTE:-}</property><property name=\"Remote Access User\">${NIFI_REGISTRY_GIT_USER:-}</property><property name=\"Remote Access Password\">${NIFI_REGISTRY_GIT_PASSWORD:-}</property>\2|" "${providers_file}"
 
         if [ -n "$NIFI_REGISTRY_GIT_REPO" ]; then
-            sed -i -E "s|^(.*)<property name=\"Remote Access Password\">(.*)</property>(.*)|\1<property name=\"Remote Access Password\">\2</property><property name=\"Remote Clone Repository\">${NIFI_REGISTRY_GIT_REPO:-}</property>\3|" "${providers_file}"
+            if grep -q '<property name="Remote Clone Repository">' "${providers_file}"; then
+                sed -i -E "s|^(.*)<property name=\"Remote Clone Repository\">(.*)</property>(.*)|\1<property name=\"Remote Clone Repository\">${NIFI_REGISTRY_GIT_REPO:-}</property>\3|" "${providers_file}"
+            else
+                sed -i -E "s|^(.*)<property name=\"Remote Access Password\">(.*)</property>(.*)|\1<property name=\"Remote Access Password\">\2</property><property name=\"Remote Clone Repository\">${NIFI_REGISTRY_GIT_REPO:-}</property>\3|" "${providers_file}"
+            fi
         fi
         ;;
 esac
