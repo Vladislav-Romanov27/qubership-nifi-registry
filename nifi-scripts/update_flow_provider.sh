@@ -17,6 +17,22 @@
 . /opt/nifi-registry/scripts/logging_api.sh
 
 providers_file=${NIFI_REGISTRY_HOME}/conf/providers.xml
+property_xpath='/providers/flowPersistenceProvider'
+
+add_property() {
+    property_name=$1
+    property_value=$2
+    property_node="${property_xpath}/property[@name='${property_name}']"
+
+    if [ -n "${property_value}" ]; then
+        if ! xmlstarlet sel -Q -t -c "${property_node}" "${providers_file}"; then
+            xmlstarlet ed --inplace --subnode "${property_xpath}" --type elem -n property \
+                -i \$prev --type attr -n name -v "${property_name}" \
+                "${providers_file}"
+        fi
+        xmlstarlet ed --inplace -u "${property_node}" -v "${property_value}" "${providers_file}"
+    fi
+}
 
 info "Setting flow provider configuration: Flow Storage Directory = ${NIFI_REGISTRY_FLOW_STORAGE_DIR:-./flow_storage}"
 sed -i -E "s|^(.*)<property name=\"Flow Storage Directory\">(.*)</property>(.*)|\1<property name=\"Flow Storage Directory\">${NIFI_REGISTRY_FLOW_STORAGE_DIR:-./flow_storage}</property>\3|" "${providers_file}"
@@ -29,10 +45,10 @@ case ${NIFI_REGISTRY_FLOW_PROVIDER} in
         sed -i -E "s|^(.*)<class>org.apache.nifi.registry.provider.flow.FileSystemFlowPersistenceProvider</class>(.*)|\1<class>org.apache.nifi.registry.provider.flow.DatabaseFlowPersistenceProvider</class>\2|" "${providers_file}"
         ;;
     git)
-        sed -i -E "s|^(.*)<class>org.apache.nifi.registry.provider.flow.FileSystemFlowPersistenceProvider</class>(.*)|\1<class>org.apache.nifi.registry.provider.flow.git.GitFlowPersistenceProvider</class><property name=\"Remote To Push\">${NIFI_REGISTRY_GIT_REMOTE:-}</property><property name=\"Remote Access User\">${NIFI_REGISTRY_GIT_USER:-}</property><property name=\"Remote Access Password\">${NIFI_REGISTRY_GIT_PASSWORD:-}</property>\2|" "${providers_file}"
-
-        if [ -n "$NIFI_REGISTRY_GIT_REPO" ]; then
-            sed -i -E "s|^(.*)<property name=\"Remote Access Password\">(.*)</property>(.*)|\1<property name=\"Remote Access Password\">\2</property><property name=\"Remote Clone Repository\">${NIFI_REGISTRY_GIT_REPO:-}</property>\3|" "${providers_file}"
-        fi
+        xmlstarlet ed --inplace -u "${property_xpath}/class" -v "org.apache.nifi.registry.provider.flow.git.GitFlowPersistenceProvider" "${providers_file}"
+        add_property "Remote To Push" "${NIFI_REGISTRY_GIT_REMOTE:-}"
+        add_property "Remote Access User" "${NIFI_REGISTRY_GIT_USER:-}"
+        add_property "Remote Access Password" "${NIFI_REGISTRY_GIT_PASSWORD:-}"
+        add_property "Remote Clone Repository" "${NIFI_REGISTRY_GIT_REPO:-}"
         ;;
 esac
