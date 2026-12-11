@@ -12,8 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-ARG NIFI_REGISTRY_VERSION='2.12.0'
-ARG NIFI_REGISTRY_VERSION_SHA256='sha256:12436f3d4ec44c8f1ac739b37481489fb584fa481f586951fa7a6fbd4cd8eab2'
+ARG NIFI_REGISTRY_VERSION='2.10.0'
+ARG NIFI_REGISTRY_VERSION_SHA256='sha256:7c746c51e2fd8fecac3257ed6ed47925bdff2e0a95e55c5823ca84ed1bc737b4'
 
 FROM ghcr.io/netcracker/qubership-java-base:25-alpine-2.6.2@sha256:1737e7070bac2bf6c7f15ee46d3d3bd3b2245aea4a0f803f676c4e39c288932b AS base
 LABEL org.opencontainers.image.authors="qubership.org"
